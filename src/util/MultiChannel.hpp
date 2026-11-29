@@ -26,6 +26,7 @@ public:
         Platform platform = Platform::Twitch;
         QString name;
 
+        bool matches(const Spec &other) const;
         ChildChannelDescriptor descriptor() const;
         static std::optional<Spec> fromDescriptor(
             const ChildChannelDescriptor &descriptor);

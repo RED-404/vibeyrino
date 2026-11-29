@@ -389,13 +389,24 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
 
             QObject::connect(add, &QPushButton::clicked, this, [this] {
                 auto *diag = new AddToMultiChannel(this);
-                QObject::connect(diag, &AddToMultiChannel::specAdded, this,
-                                 [this](const MultiChannel::Spec &spec) {
-                                     this->ui_.multiView->addItem(
-                                         makeMultiChannelItem(spec));
-                                     this->ui_.multiStreamlinkPriorityView
-                                         ->addItem(makeMultiChannelItem(spec));
-                                 });
+                QObject::connect(
+                    diag, &AddToMultiChannel::specAdded, this,
+                    [this](const MultiChannel::Spec &spec) {
+                        for (int i = 0; i < this->ui_.multiView->count(); i++)
+                        {
+                            auto *item = this->ui_.multiView->item(i);
+                            QVariant data = item->data(Qt::UserRole);
+                            auto *existing = get_if<MultiChannel::Spec>(&data);
+                            if (existing && existing->matches(spec))
+                            {
+                                return;
+                            }
+                        }
+                        this->ui_.multiView->addItem(
+                            makeMultiChannelItem(spec));
+                        this->ui_.multiStreamlinkPriorityView->addItem(
+                            makeMultiChannelItem(spec));
+                    });
                 diag->show();
             });
             QObject::connect(remove, &QPushButton::clicked, this, [this] {
@@ -408,9 +419,29 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                 auto *spec = get_if<MultiChannel::Spec>(&data);
                 if (spec)
                 {
+                    const auto removedSpec = *spec;
+                    delete current;
+
+                    bool channelRemains = false;
+                    for (int i = 0; i < this->ui_.multiView->count(); i++)
+                    {
+                        auto *item = this->ui_.multiView->item(i);
+                        QVariant channelData = item->data(Qt::UserRole);
+                        auto *channelSpec =
+                            get_if<MultiChannel::Spec>(&channelData);
+                        if (channelSpec && channelSpec->matches(removedSpec))
+                        {
+                            channelRemains = true;
+                            break;
+                        }
+                    }
+                    if (channelRemains)
+                    {
+                        return;
+                    }
+
                     for (int i = 0;
-                         i < this->ui_.multiStreamlinkPriorityView->count();
-                         i++)
+                         i < this->ui_.multiStreamlinkPriorityView->count();)
                     {
                         auto *priorityItem =
                             this->ui_.multiStreamlinkPriorityView->item(i);
@@ -418,15 +449,14 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                             priorityItem->data(Qt::UserRole);
                         auto *prioritySpec =
                             get_if<MultiChannel::Spec>(&priorityData);
-                        if (prioritySpec &&
-                            prioritySpec->platform == spec->platform &&
-                            prioritySpec->name.compare(
-                                spec->name, Qt::CaseInsensitive) == 0)
+                        if (prioritySpec && prioritySpec->matches(removedSpec))
                         {
                             delete priorityItem;
-                            break;
+                            continue;
                         }
+                        i++;
                     }
+                    return;
                 }
                 delete current;
             });

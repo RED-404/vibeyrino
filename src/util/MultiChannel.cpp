@@ -89,6 +89,29 @@ ChannelPtr resolveChannel(const MultiChannel::Spec &spec)
 
 namespace chatterino {
 
+bool MultiChannel::Spec::matches(const Spec &other) const
+{
+    if (this->platform != other.platform)
+    {
+        return false;
+    }
+
+    auto lhs = this->name.trimmed();
+    auto rhs = other.name.trimmed();
+    if (this->platform == Platform::YouTube)
+    {
+        if (lhs.startsWith(u'@'))
+        {
+            lhs.remove(0, 1);
+        }
+        if (rhs.startsWith(u'@'))
+        {
+            rhs.remove(0, 1);
+        }
+    }
+    return lhs.compare(rhs, Qt::CaseInsensitive) == 0;
+}
+
 ChildChannelDescriptor MultiChannel::Spec::descriptor() const
 {
     return ChildChannelDescriptor{
@@ -211,8 +234,9 @@ MultiChannel::MultiChannel(std::span<const Spec> channels,
 
         for (const auto &name : platformNames)
         {
-            for (const auto &spec : channels)
+            for (const auto &channel : this->channels_)
             {
+                const auto spec = channel.spec();
                 if (platformName(spec.platform).compare(name,
                                                         Qt::CaseInsensitive) ==
                         0 &&
@@ -223,8 +247,9 @@ MultiChannel::MultiChannel(std::span<const Spec> channels,
                 }
             }
         }
-        for (const auto &spec : channels)
+        for (const auto &channel : this->channels_)
         {
+            const auto spec = channel.spec();
             if (!added.contains(
                     platformName(spec.platform).toCaseFolded()))
             {
@@ -234,8 +259,29 @@ MultiChannel::MultiChannel(std::span<const Spec> channels,
     }
     else
     {
-        this->streamlinkPriority_.assign(streamlinkPriority.begin(),
-                                         streamlinkPriority.end());
+        for (const auto &spec : streamlinkPriority)
+        {
+            for (const auto &channel : this->channels_)
+            {
+                auto channelSpec = channel.spec();
+                if (!spec.matches(channelSpec))
+                {
+                    continue;
+                }
+
+                const auto alreadyAdded =
+                    std::any_of(this->streamlinkPriority_.begin(),
+                                this->streamlinkPriority_.end(),
+                                [&channelSpec](const Spec &addedSpec) {
+                                    return addedSpec.matches(channelSpec);
+                                });
+                if (!alreadyAdded)
+                {
+                    this->streamlinkPriority_.push_back(std::move(channelSpec));
+                }
+                break;
+            }
+        }
     }
     this->refreshDisplayName();
 
