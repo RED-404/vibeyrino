@@ -71,11 +71,11 @@ Quit any running Leafyrino/Vibeyrino before replacing the binary.
 
 This repo includes a **`vibeyrino-git`** [PKGBUILD](PKGBUILD) (same layout as [Leafyrino’s AUR package](https://aur.archlinux.org/packages/leafyrino-git)).
 
-1. Clone from [`github.com/RED-404/vibeyrino`](https://github.com/RED-404/vibeyrino) (default branch `leafyrino`).
+1. Clone from [`github.com/RED-404/vibeyrino`](https://github.com/RED-404/vibeyrino) (default branch `vibeyrino`).
 2. Install build deps, e.g. `sudo pacman -S --needed base-devel git cmake ninja boost rapidjson hunspell libavif libnotify qt6-{base,charts,imageformats,svg} qtkeychain-qt6`
 3. `makepkg -si`
 
-For a local checkout without pushing: `makepkg --noextract`, replace `src/vibeyrino` with your tree or use `source=("git+file:///path/to/vibeyrino#branch=leafyrino")` in a copy of the PKGBUILD.
+For a local checkout without pushing: `makepkg --noextract`, replace `src/vibeyrino` with your tree or use `source=("git+file:///path/to/vibeyrino#branch=vibeyrino")` in a copy of the PKGBUILD.
 
 More notes: [VIBERYRINO.md](VIBERYRINO.md).
 

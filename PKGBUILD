@@ -39,7 +39,7 @@ optdepends=(
 provides=('vibeyrino')
 conflicts=('vibeyrino' 'leafyrino' 'leafyrino-git')
 source=(
-  "git+${_gitrepo}#branch=leafyrino"
+  "git+${_gitrepo}#branch=vibeyrino"
   'git+https://github.com/Chatterino/libcommuni.git#branch=chatterino-cmake'
   'git+https://github.com/pajlada/settings.git'
   'git+https://github.com/pajlada/signals.git'
