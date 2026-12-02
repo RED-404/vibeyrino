@@ -2023,6 +2023,20 @@ void Split::wireTwitchBanners(TwitchChannel *tc)
 
 void Split::setChannel(IndirectChannel newChannel)
 {
+    const auto oldChannel = this->channel_.get();
+    if (oldChannel != newChannel.get())
+    {
+        if (auto *container =
+                dynamic_cast<SplitContainer *>(this->parentWidget());
+            container && container->getSelectedSplit() == this)
+        {
+            if (auto *app = getApp())
+            {
+                app->getKickChatServer()->clearChannelKickChatFocus(oldChannel);
+            }
+        }
+    }
+
     this->editorAccessProbedChannels_.clear();
     this->channelSignalHolder_.clear();
     this->input_->setSendWaitStatus("");

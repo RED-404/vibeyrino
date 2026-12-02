@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <vector>
 
 namespace chatterino {
@@ -32,6 +33,7 @@ struct YouTubeMetadata {
     int viewerCount = -1;
     bool hasTitle = false;
     bool hasViewerCount = false;
+    std::optional<bool> isLive;
     int timeoutMs = 0;
 };
 

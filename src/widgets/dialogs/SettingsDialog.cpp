@@ -322,12 +322,12 @@ void SettingsDialog::selectTab(SettingsDialogTab *tab, bool byUser)
         this->selectedTab_->setStyleSheet("");
     }
 
-    QString tabStyleShit = QString("background: %1; color: %2;")
+    QString tabStyle = QString("background: %1; color: %2;")
         .arg(QColor(QApplication::palette().color(QPalette::Highlight)).name()) // Should this be ::Accent color?
         .arg(QColor(QApplication::palette().color(QPalette::HighlightedText)).name());
 
     tab->setSelected(true);
-    tab->setStyleSheet(tabStyleShit);
+    tab->setStyleSheet(tabStyle);
     this->selectedTab_ = tab;
     if (byUser)
     {

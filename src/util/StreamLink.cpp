@@ -20,6 +20,7 @@
 #include "widgets/splits/Split.hpp"
 #include "widgets/Window.hpp"
 
+#include <QElapsedTimer>
 #include <QErrorMessage>
 #include <QFileInfo>
 #include <QProcess>
@@ -27,6 +28,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 
 namespace {
 
@@ -46,7 +48,7 @@ QString getStreamlinkPath()
 void showStreamlinkNotFoundError()
 {
     static auto *msg = new QErrorMessage;
-    msg->setWindowTitle("Leafyrino - streamlink not found");
+    msg->setWindowTitle("Vibeyrino - streamlink not found");
 
     if (getSettings()->streamlinkUseCustomPath)
     {
@@ -103,6 +105,79 @@ QProcess *createStreamlinkProcess()
     return p;
 }
 
+// Only treat fast non-zero exits as "stream unavailable" so closing a player
+// long after playback started does not unexpectedly launch a fallback source.
+constexpr qint64 STREAMLINK_FALLBACK_WINDOW_MS = 15000;
+
+std::optional<QStringList> parseAvailableStreams(const QString &output)
+{
+    const QString lastLine = output.trimmed().split('\n').last().trimmed();
+    if (!lastLine.startsWith("Available streams: "))
+    {
+        return std::nullopt;
+    }
+
+    QStringList options;
+    const QStringList split =
+        lastLine.right(lastLine.length() - 19).split(", ");
+
+    for (auto i = split.length() - 1; i >= 0; i--)
+    {
+        QString option = split.at(i);
+        if (option == "best)")
+        {
+            if (i == 0)
+            {
+                break;
+            }
+            // As it turns out, sometimes, one quality option can
+            // be the best and worst quality at the same time.
+            // Since we start loop from the end, we can check
+            // that and act accordingly
+            option = split.at(--i);
+            // "900p60 (worst"
+            options << option.left(option.length() - 7);
+        }
+        else if (option.endsWith(" (worst)"))
+        {
+            options << option.left(option.length() - 8);
+        }
+        else if (option.endsWith(" (best)"))
+        {
+            options << option.left(option.length() - 7);
+        }
+        else
+        {
+            options << option;
+        }
+    }
+
+    return options;
+}
+
+QString streamlinkUrlForChild(const MultiChannel::ChildChannel &child)
+{
+    switch (child.platform)
+    {
+        case MultiChannel::Platform::Kick:
+            if (auto *kick = dynamic_cast<KickChannel *>(child.channel.get()))
+            {
+                return u"https://kick.com/" % kick->slug();
+            }
+            return {};
+        case MultiChannel::Platform::YouTube:
+            if (auto *youtube =
+                    dynamic_cast<YouTubeChannel *>(child.channel.get()))
+            {
+                return youtube->streamUrl();
+            }
+            return {};
+        case MultiChannel::Platform::Twitch:
+            return u"https://www.twitch.tv/" % child.channel->getName();
+    }
+    return {};
+}
+
 void getStreamQualitiesFallback(const QStringList &urls, size_t index,
                                 std::function<void(QString, QStringList)> cb)
 {
@@ -111,7 +186,8 @@ void getStreamQualitiesFallback(const QStringList &urls, size_t index,
         if (!urls.isEmpty())
         {
             StreamLinkErrorPopup::showError(
-                urls.constLast(), "No configured Streamlink source is available.");
+                urls.constLast(),
+                "No configured Streamlink source is available.");
         }
         return;
     }
@@ -122,46 +198,16 @@ void getStreamQualitiesFallback(const QStringList &urls, size_t index,
         static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(
             &QProcess::finished),
         [=](int exitCode, QProcess::ExitStatus) {
-            QString output = QString(p->readAllStandardOutput());
             if (exitCode == 0)
             {
-                QString lastLine =
-                    output.trimmed().split('\n').last().trimmed();
-                if (lastLine.startsWith("Available streams: "))
+                const QString output = QString(p->readAllStandardOutput());
+                if (auto options = parseAvailableStreams(output))
                 {
-                    QStringList options;
-                    QStringList split =
-                        lastLine.right(lastLine.length() - 19).split(", ");
-
-                    for (auto i = split.length() - 1; i >= 0; i--)
-                    {
-                        QString option = split.at(i);
-                        if (option == "best)")
-                        {
-                            option = split.at(--i);
-                            options << option.left(option.length() - 7);
-                        }
-                        else if (option.endsWith(" (worst)"))
-                        {
-                            options << option.left(option.length() - 8);
-                        }
-                        else if (option.endsWith(" (best)"))
-                        {
-                            options << option.left(option.length() - 7);
-                        }
-                        else
-                        {
-                            options << option;
-                        }
-                    }
-
-                    cb(urls.at(static_cast<int>(index)), options);
-                    p->deleteLater();
+                    cb(urls.at(static_cast<int>(index)), *options);
                     return;
                 }
             }
 
-            p->deleteLater();
             getStreamQualitiesFallback(urls, index + 1, cb);
         });
 
@@ -190,45 +236,14 @@ void getStreamQualities(const QString &channelURL,
                 qCWarning(chatterinoStreamlink) << "Got error code" << exitCode;
             }
             QString output = QString(p->readAllStandardOutput());
-            QString lastLine = output.trimmed().split('\n').last().trimmed();
-            if (!lastLine.startsWith("Available streams: "))
+            auto options = parseAvailableStreams(output);
+            if (!options)
             {
                 StreamLinkErrorPopup::showError(channelURL, output);
                 return;
             }
 
-            QStringList options;
-            QStringList split =
-                lastLine.right(lastLine.length() - 19).split(", ");
-
-            for (auto i = split.length() - 1; i >= 0; i--)
-            {
-                QString option = split.at(i);
-                if (option == "best)")
-                {
-                    // As it turns out, sometimes, one quality option can
-                    // be the best and worst quality at the same time.
-                    // Since we start loop from the end, we can check
-                    // that and act accordingly
-                    option = split.at(--i);
-                    // "900p60 (worst"
-                    options << option.left(option.length() - 7);
-                }
-                else if (option.endsWith(" (worst)"))
-                {
-                    options << option.left(option.length() - 8);
-                }
-                else if (option.endsWith(" (best)"))
-                {
-                    options << option.left(option.length() - 7);
-                }
-                else
-                {
-                    options << option;
-                }
-            }
-
-            cb(options);
+            cb(*options);
         });
 
     p->setArguments(p->arguments() +
@@ -279,22 +294,30 @@ void openStreamlinkFallback(const QStringList &urls, size_t index,
     }
 
     auto *proc = createStreamlinkProcess();
+    QElapsedTimer runTimer;
+    runTimer.start();
+
     QObject::connect(
         proc, &QProcess::finished,
         [=](int exitCode, QProcess::ExitStatus /*exitStatus*/) {
             if (exitCode == 0)
             {
-                proc->deleteLater();
                 return;
             }
 
-            proc->deleteLater();
-            openStreamlinkFallback(urls, index + 1, quality,
-                                   std::move(extraArguments));
+            if (runTimer.elapsed() > STREAMLINK_FALLBACK_WINDOW_MS)
+            {
+                StreamLinkErrorPopup::showError(
+                    urls.at(static_cast<int>(index)),
+                    proc->readAllStandardOutput());
+                return;
+            }
+
+            openStreamlinkFallback(urls, index + 1, quality, extraArguments);
         });
 
     auto arguments = proc->arguments()
-                     << std::move(extraArguments)
+                     << extraArguments
                      << urls.at(static_cast<int>(index)) << quality;
     arguments.removeAll(QString());
 
@@ -316,28 +339,12 @@ void openStreamlinkForMultiChannelSource(
             continue;
         }
 
-        switch (platform)
+        const auto url = streamlinkUrlForChild(child);
+        if (!url.isEmpty())
         {
-            case MultiChannel::Platform::Kick:
-                if (auto *kick =
-                        dynamic_cast<KickChannel *>(child.channel.get()))
-                {
-                    openStreamlinkForChannelOrUrl(
-                        u"https://kick.com/" % kick->slug(), u"");
-                }
-                return;
-            case MultiChannel::Platform::YouTube:
-                if (auto *youtube =
-                        dynamic_cast<YouTubeChannel *>(child.channel.get()))
-                {
-                    openStreamlinkForChannelOrUrl(youtube->streamUrl(), u"");
-                }
-                return;
-            case MultiChannel::Platform::Twitch:
-                openStreamlinkForChannelOrUrl(
-                    u"https://www.twitch.tv/" % child.channel->getName(), u"");
-                return;
+            openStreamlinkForChannelOrUrl(url, u"");
         }
+        return;
     }
 }
 
@@ -347,7 +354,11 @@ void openStreamlinkForMultiChannel(MultiChannel &channel)
     {
         if (const auto *active = channel.activeChannel())
         {
-            openStreamlinkForMultiChannelSource(channel, active->platform);
+            const auto url = streamlinkUrlForChild(*active);
+            if (!url.isEmpty())
+            {
+                openStreamlinkForChannelOrUrl(url, u"");
+            }
         }
         return;
     }
@@ -357,33 +368,15 @@ void openStreamlinkForMultiChannel(MultiChannel &channel)
     {
         for (const auto &child : channel.channels())
         {
-            if (child.platform != spec.platform ||
-                child.channel->getName().compare(spec.name,
-                                                 Qt::CaseInsensitive) != 0)
+            if (!child.spec().matches(spec))
             {
                 continue;
             }
 
-            switch (spec.platform)
+            const auto url = streamlinkUrlForChild(child);
+            if (!url.isEmpty() && !urls.contains(url))
             {
-                case MultiChannel::Platform::Kick:
-                    if (auto *kick =
-                            dynamic_cast<KickChannel *>(child.channel.get()))
-                    {
-                        urls << u"https://kick.com/" % kick->slug();
-                    }
-                    break;
-                case MultiChannel::Platform::YouTube:
-                    if (auto *youtube =
-                            dynamic_cast<YouTubeChannel *>(child.channel.get()))
-                    {
-                        urls << youtube->streamUrl();
-                    }
-                    break;
-                case MultiChannel::Platform::Twitch:
-                    urls << u"https://www.twitch.tv/" %
-                            child.channel->getName();
-                    break;
+                urls << url;
             }
         }
     }

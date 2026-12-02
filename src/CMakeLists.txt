@@ -1146,8 +1146,6 @@ set(SOURCE_FILES
         widgets/settingspages/KeyboardSettingsPage.hpp
         widgets/settingspages/LeafyrinoPage.cpp
         widgets/settingspages/LeafyrinoPage.hpp
-        widgets/settingspages/VibeyrinoPage.cpp
-        widgets/settingspages/VibeyrinoPage.hpp
         widgets/settingspages/ModerationPage.cpp
         widgets/settingspages/ModerationPage.hpp
         widgets/settingspages/MoltorinoPage.cpp

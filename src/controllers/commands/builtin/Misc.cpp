@@ -36,6 +36,7 @@
 #include "util/Clipboard.hpp"
 #include "util/FormatTime.hpp"
 #include "util/IncognitoBrowser.hpp"
+#include "util/MultiChannel.hpp"
 #include "util/StreamLink.hpp"
 #include "util/Twitch.hpp"
 #include "widgets/dialogs/CrossBanDialog.hpp"
@@ -1968,6 +1969,11 @@ QString streamlink(const CommandContext &ctx)
 
     if (target.isEmpty())
     {
+        if (auto *multi = dynamic_cast<MultiChannel *>(ctx.channel.get()))
+        {
+            openStreamlinkForMultiChannel(*multi);
+            return "";
+        }
         if (ctx.channel->getType() == Channel::Type::Twitch &&
             !ctx.channel->isEmpty())
         {

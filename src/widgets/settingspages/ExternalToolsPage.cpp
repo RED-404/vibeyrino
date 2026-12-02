@@ -155,13 +155,10 @@ void ExternalToolsPage::initLayout(GeneralPageView &layout)
         SettingWidget::dropdown("Preferred quality", s.preferredQuality)
             ->addTo(layout, form);
 
-        auto *fallbackCheck =
-            new QCheckBox("Try fallback sources");
-        fallbackCheck->setChecked(s.streamlinkFallback);
+        SettingWidget::checkbox("Try fallback sources", s.streamlinkFallback)
+            ->addKeywords({"streamlink", "fallback", "source", "priority"})
+            ->addTo(layout);
 
-        layout.addWidget(fallbackCheck);
-
-        layout.addWidget(new QLabel("Source priority"));
         auto *sourcePriority = new QListWidget;
         sourcePriority->setDragDropMode(QListWidget::InternalMove);
         sourcePriority->setSelectionMode(QListWidget::SingleSelection);
@@ -193,13 +190,13 @@ void ExternalToolsPage::initLayout(GeneralPageView &layout)
                 sourcePriority->addItem(name);
             }
         }
-        layout.addWidget(sourcePriority);
+        form->addRow("Source priority", sourcePriority);
 
-        QObject::connect(fallbackCheck, &QCheckBox::toggled, this,
-                         [&s, sourcePriority](bool enabled) {
-                             s.streamlinkFallback.setValue(enabled);
-                             sourcePriority->setEnabled(enabled);
-                         });
+        s.streamlinkFallback.connect(
+            [sourcePriority](bool enabled, auto) {
+                sourcePriority->setEnabled(enabled);
+            },
+            this->managedConnections_);
 
         QObject::connect(sourcePriority->model(),
                          &QAbstractItemModel::rowsMoved, this,

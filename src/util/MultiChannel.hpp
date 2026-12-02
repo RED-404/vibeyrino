@@ -54,6 +54,9 @@ public:
     std::span<const ChildChannel> channels() const;
     std::span<const Spec> streamlinkPriority() const;
     void setStreamlinkPriority(std::span<const Spec> priority);
+    static std::vector<Spec> resolveStreamlinkPriority(
+        std::span<const Spec> channels, std::span<const Spec> explicitPriority,
+        const QString &globalPlatformPriority);
     bool streamlinkFallback() const;
     void setStreamlinkFallback(bool enabled);
 

@@ -13,6 +13,7 @@
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Settings.hpp"
 #include "util/BoostJsonWrap.hpp"
+#include "util/MultiChannel.hpp"
 #include "util/PostToThread.hpp"
 #include "widgets/splits/Split.hpp"
 
@@ -77,21 +78,45 @@ void KickChatServer::scheduleKickDeferChatResync()
 
 namespace {
 
-void applyKickSplitChatFocus(Split *split, bool focused)
+void collectKickChannels(const ChannelPtr &channel,
+                         std::vector<KickChannel *> &out)
 {
-    if (!split || !getSettings()->kickDeferChatUntilLive)
-    {
-        return;
-    }
-
-    const auto channel = split->getSelectedChannel();
     if (!channel)
     {
         return;
     }
 
-    auto *kickChannel = dynamic_cast<KickChannel *>(channel.get());
-    if (kickChannel)
+    if (auto *kick = dynamic_cast<KickChannel *>(channel.get()))
+    {
+        out.push_back(kick);
+        return;
+    }
+
+    if (auto *multi = dynamic_cast<MultiChannel *>(channel.get()))
+    {
+        for (const auto &child : multi->channels())
+        {
+            if (auto *kick = dynamic_cast<KickChannel *>(child.channel.get()))
+            {
+                out.push_back(kick);
+            }
+        }
+    }
+}
+
+void collectSplitKickChannels(Split *split, std::vector<KickChannel *> &out)
+{
+    if (!split)
+    {
+        return;
+    }
+    collectKickChannels(split->getChannel(), out);
+}
+
+void applyKickChannelsFocus(const std::vector<KickChannel *> &channels,
+                            bool focused)
+{
+    for (auto *kickChannel : channels)
     {
         kickChannel->setChatUiFocused(focused);
     }
@@ -101,14 +126,49 @@ void applyKickSplitChatFocus(Split *split, bool focused)
 
 void KickChatServer::updateSplitKickChatFocus(Split *previous, Split *current)
 {
-    applyKickSplitChatFocus(previous, false);
-    applyKickSplitChatFocus(current, true);
+    if (!getSettings()->kickDeferChatUntilLive)
+    {
+        return;
+    }
+
+    std::vector<KickChannel *> prevChannels;
+    std::vector<KickChannel *> currChannels;
+    collectSplitKickChannels(previous, prevChannels);
+    collectSplitKickChannels(current, currChannels);
+
+    for (auto *kickChannel : prevChannels)
+    {
+        if (std::find(currChannels.begin(), currChannels.end(), kickChannel) ==
+            currChannels.end())
+        {
+            kickChannel->setChatUiFocused(false);
+        }
+    }
+    applyKickChannelsFocus(currChannels, true);
 }
 
 void KickChatServer::refreshSplitKickChatFocus(Split *split)
 {
-    applyKickSplitChatFocus(split, false);
-    applyKickSplitChatFocus(split, true);
+    if (!getSettings()->kickDeferChatUntilLive)
+    {
+        return;
+    }
+
+    std::vector<KickChannel *> channels;
+    collectSplitKickChannels(split, channels);
+    applyKickChannelsFocus(channels, true);
+}
+
+void KickChatServer::clearChannelKickChatFocus(const ChannelPtr &channel)
+{
+    if (!getSettings()->kickDeferChatUntilLive)
+    {
+        return;
+    }
+
+    std::vector<KickChannel *> channels;
+    collectKickChannels(channel, channels);
+    applyKickChannelsFocus(channels, false);
 }
 
 std::shared_ptr<KickChannel> KickChatServer::findByRoomID(uint64_t roomID) const

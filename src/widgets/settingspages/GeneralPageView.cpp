@@ -344,9 +344,9 @@ void GeneralPageView::updateNavigationHighlighting()
                       &group == &this->groups_.back()))
         {
             first = false;
-            QString navStyleShit = QString("color: %1;")
+            QString navStyle = QString("color: %1;")
                 .arg(QColor(this->palette().color(QPalette::Highlight)).name()); // Should this be ::Accent color?
-            group.navigationLink->setStyleSheet(navStyleShit);
+            group.navigationLink->setStyleSheet(navStyle);
         }
         else
         {

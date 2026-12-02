@@ -2480,7 +2480,7 @@ void SplitHeader::updateChannelText()
                 formatYouTubeScheduledTooltip(stream, this->thumbnail_);
             if (!stream.title.isEmpty())
             {
-                title += u" (scheduled)" % shortenString(stream.title);
+                title += u" (scheduled) - " % shortenString(stream.title);
             }
             else
             {

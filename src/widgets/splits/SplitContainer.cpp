@@ -345,6 +345,15 @@ SplitContainer::Position SplitContainer::releaseSplit(Split *split)
 {
     assertInGuiThread();
 
+    if (this->selected_ == split)
+    {
+        if (auto *app = getApp())
+        {
+            app->getKickChatServer()->clearChannelKickChatFocus(
+                split->getChannel());
+        }
+    }
+
     Node *node = this->baseNode_->findNodeContainingSplit(split);
     assert(node != nullptr);
 

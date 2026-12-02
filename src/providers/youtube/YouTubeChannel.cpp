@@ -366,6 +366,11 @@ void YouTubeChannel::applyMetadata(const YouTubeMetadata &meta)
     {
         this->streamDataChanged.invoke();
     }
+    if (this->scheduled_ && meta.isLive.value_or(false))
+    {
+        this->setLive(true);
+        this->addSystemMessage(u"YouTube stream is now live."_s);
+    }
 }
 
 void YouTubeChannel::pollMetadata()
@@ -393,7 +398,7 @@ void YouTubeChannel::pollMetadata()
             const int next =
                 res && res->timeoutMs > 0 ? res->timeoutMs : METADATA_POLL_MS;
 
-            if (!res || !res->hasViewerCount)
+            if (self->scheduled_ || !res || !res->hasViewerCount)
             {
                 YouTubeApi::fetchWatchMetadata(
                     self->videoId_,

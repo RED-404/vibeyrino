@@ -5,6 +5,7 @@
 #include "widgets/Notebook.hpp"
 
 #include "Application.hpp"
+#include "providers/kick/KickChatServer.hpp"
 #include "providers/youtube/YouTubeChatServer.hpp"
 #include "common/Args.hpp"
 #include "common/QLogging.hpp"
@@ -415,7 +416,20 @@ void Notebook::select(QWidget *page, bool focusPage, bool recordInHistory)
         item->selectedWidget = this->selectedPage_->focusWidget();
     }
 
+    auto *previousContainer = dynamic_cast<SplitContainer *>(this->selectedPage_);
     this->selectedPage_ = page;
+
+    if (auto *app = getApp())
+    {
+        auto *nextContainer = dynamic_cast<SplitContainer *>(page);
+        if (previousContainer != nextContainer)
+        {
+            app->getKickChatServer()->updateSplitKickChatFocus(
+                previousContainer ? previousContainer->getSelectedSplit()
+                                  : nullptr,
+                nextContainer ? nextContainer->getSelectedSplit() : nullptr);
+        }
+    }
 
     if (page != nullptr)
     {
@@ -1315,7 +1329,7 @@ void Notebook::paintEvent(QPaintEvent *event)
     auto scale = this->scale();
 
     QPainter painter(this);
-    painter.fillRect(this->geometry(), this->theme->window.background);
+    painter.fillRect(this->rect(), this->theme->window.background);
     if (this->tabLocation_ == NotebookTabLocation::Top ||
         this->tabLocation_ == NotebookTabLocation::Bottom)
     {

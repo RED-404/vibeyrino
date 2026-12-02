@@ -211,78 +211,14 @@ MultiChannel::MultiChannel(std::span<const Spec> channels,
             .connections = std::move(connections),
         });
     }
-    if (streamlinkPriority.empty())
+    std::vector<Spec> childSpecs;
+    childSpecs.reserve(this->channels_.size());
+    for (const auto &channel : this->channels_)
     {
-        this->streamlinkPriority_.reserve(channels.size());
-        const QString value = getSettings()->sourcePriority.getValue();
-        const QStringList platformNames =
-            value.split('\n', Qt::SkipEmptyParts);
-        QSet<QString> added;
-
-        auto platformName = [](MultiChannel::Platform platform) {
-            switch (platform)
-            {
-                case MultiChannel::Platform::Twitch:
-                    return QStringLiteral("Twitch");
-                case MultiChannel::Platform::Kick:
-                    return QStringLiteral("Kick");
-                case MultiChannel::Platform::YouTube:
-                    return QStringLiteral("YouTube");
-            }
-            return QString();
-        };
-
-        for (const auto &name : platformNames)
-        {
-            for (const auto &channel : this->channels_)
-            {
-                const auto spec = channel.spec();
-                if (platformName(spec.platform).compare(name,
-                                                        Qt::CaseInsensitive) ==
-                        0 &&
-                    !added.contains(name.toCaseFolded()))
-                {
-                    this->streamlinkPriority_.push_back(spec);
-                    added.insert(name.toCaseFolded());
-                }
-            }
-        }
-        for (const auto &channel : this->channels_)
-        {
-            const auto spec = channel.spec();
-            if (!added.contains(
-                    platformName(spec.platform).toCaseFolded()))
-            {
-                this->streamlinkPriority_.push_back(spec);
-            }
-        }
+        childSpecs.push_back(channel.spec());
     }
-    else
-    {
-        for (const auto &spec : streamlinkPriority)
-        {
-            for (const auto &channel : this->channels_)
-            {
-                auto channelSpec = channel.spec();
-                if (!spec.matches(channelSpec))
-                {
-                    continue;
-                }
-
-                const auto alreadyAdded =
-                    std::any_of(this->streamlinkPriority_.begin(),
-                                this->streamlinkPriority_.end(),
-                                [&channelSpec](const Spec &addedSpec) {
-                                    return addedSpec.matches(channelSpec);
-                                });
-                if (!alreadyAdded)
-                {
-                    this->streamlinkPriority_.push_back(std::move(channelSpec));
-                }
-                break;
-            }
-        }
-    }
+    this->streamlinkPriority_ = resolveStreamlinkPriority(
+        childSpecs, streamlinkPriority, getSettings()->sourcePriority.getValue());
     this->refreshDisplayName();
 
     for (size_t i = 0; i < this->channels_.size(); i++)
@@ -317,6 +253,80 @@ const QString &MultiChannel::getLocalizedName() const
 std::span<const MultiChannel::ChildChannel> MultiChannel::channels() const
 {
     return this->channels_;
+}
+
+std::vector<MultiChannel::Spec> MultiChannel::resolveStreamlinkPriority(
+    std::span<const Spec> channels, std::span<const Spec> explicitPriority,
+    const QString &globalPlatformPriority)
+{
+    std::vector<Spec> result;
+    result.reserve(channels.size());
+
+    auto appendIfUnique = [&result](Spec spec) {
+        const auto alreadyAdded = std::any_of(
+            result.begin(), result.end(), [&spec](const Spec &addedSpec) {
+                return addedSpec.matches(spec);
+            });
+        if (!alreadyAdded)
+        {
+            result.push_back(std::move(spec));
+        }
+    };
+
+    if (explicitPriority.empty())
+    {
+        const QStringList platformNames =
+            globalPlatformPriority.split('\n', Qt::SkipEmptyParts);
+
+        auto platformName = [](Platform platform) {
+            switch (platform)
+            {
+                case Platform::Twitch:
+                    return QStringLiteral("Twitch");
+                case Platform::Kick:
+                    return QStringLiteral("Kick");
+                case Platform::YouTube:
+                    return QStringLiteral("YouTube");
+            }
+            return QString();
+        };
+
+        for (const auto &name : platformNames)
+        {
+            for (const auto &spec : channels)
+            {
+                if (platformName(spec.platform).compare(name,
+                                                        Qt::CaseInsensitive) ==
+                    0)
+                {
+                    appendIfUnique(spec);
+                }
+            }
+        }
+        for (const auto &spec : channels)
+        {
+            appendIfUnique(spec);
+        }
+        return result;
+    }
+
+    for (const auto &spec : explicitPriority)
+    {
+        for (const auto &channelSpec : channels)
+        {
+            if (!spec.matches(channelSpec))
+            {
+                continue;
+            }
+            appendIfUnique(channelSpec);
+            break;
+        }
+    }
+    for (const auto &channelSpec : channels)
+    {
+        appendIfUnique(channelSpec);
+    }
+    return result;
 }
 
 std::span<const MultiChannel::Spec> MultiChannel::streamlinkPriority() const

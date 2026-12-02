@@ -286,15 +286,15 @@ BaseWindow::BaseWindow(FlagsEnum<Flags> _flags, QWidget *parent)
             qCWarning(chatterinoWidget) << "Resources not loaded";
         }
         QString stylesheet = QString::fromUtf8(styleFile.readAll());
-        QString ogPlt_Hi,ogPlt_LV,ogPlt_PHT,styleShit;
-            ogPlt_Hi = QColor(QApplication::palette().color(QPalette::Highlight)).name();
-            ogPlt_LV = QColor(QApplication::palette().color(QPalette::LinkVisited)).name();
-            ogPlt_PHT = QColor(QApplication::palette().color(QPalette::PlaceholderText)).name();
-            styleShit = QString("chatterino--TitleLabel, chatterino--SubtitleLabel { color: %1 }\
-                                 chatterino--DescriptionLabel { color: %2 }\
-                                 chatterino--NavigationLabel { color: %3 }")
-                                 .arg(ogPlt_Hi).arg(ogPlt_PHT).arg(ogPlt_LV);
-        stylesheet.prepend(styleShit);
+        QString ogPlt_Hi, ogPlt_LV, ogPlt_PHT, labelStyle;
+        ogPlt_Hi = QColor(QApplication::palette().color(QPalette::Highlight)).name();
+        ogPlt_LV = QColor(QApplication::palette().color(QPalette::LinkVisited)).name();
+        ogPlt_PHT = QColor(QApplication::palette().color(QPalette::PlaceholderText)).name();
+        labelStyle = QString("chatterino--TitleLabel, chatterino--SubtitleLabel { color: %1 }\
+                              chatterino--DescriptionLabel { color: %2 }\
+                              chatterino--NavigationLabel { color: %3 }")
+                         .arg(ogPlt_Hi).arg(ogPlt_PHT).arg(ogPlt_LV);
+        stylesheet.prepend(labelStyle);
         this->setStyleSheet(stylesheet);
     }
 

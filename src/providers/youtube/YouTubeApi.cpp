@@ -239,12 +239,12 @@ int scrapeLiveViewCount(const QString &html)
     }
 }
 
-QString scrapePlayabilityStatus(const QString &html)
+std::optional<boost::json::value> parsePlayerResponse(const QString &html)
 {
     const auto playerBlob = extractJsonObject(html, u"ytInitialPlayerResponse");
     if (playerBlob.isEmpty())
     {
-        return {};
+        return std::nullopt;
     }
 
     const auto utf8 = playerBlob.toUtf8();
@@ -253,10 +253,21 @@ QString scrapePlayabilityStatus(const QString &html)
         boost::json::parse(std::string_view(utf8.data(), utf8.size()), ec);
     if (ec)
     {
+        return std::nullopt;
+    }
+
+    return parsed;
+}
+
+QString scrapePlayabilityStatus(const QString &html)
+{
+    const auto parsed = parsePlayerResponse(html);
+    if (!parsed)
+    {
         return {};
     }
 
-    return BoostJsonValue(parsed)["playabilityStatus"]["status"].toQString();
+    return BoostJsonValue(*parsed)["playabilityStatus"]["status"].toQString();
 }
 
 bool youtubePageIsActivelyLive(const QString &html)
@@ -272,27 +283,19 @@ bool youtubePageIsActivelyLive(const QString &html)
 
 bool youtubePageIsScheduledWaitingRoom(const QString &html)
 {
-    if (scrapePlayabilityStatus(html) != u"LIVE_STREAM_OFFLINE"_s)
+    const auto parsed = parsePlayerResponse(html);
+    if (!parsed)
     {
         return false;
     }
 
-    const auto playerBlob = extractJsonObject(html, u"ytInitialPlayerResponse");
-    if (playerBlob.isEmpty())
+    const BoostJsonValue root(*parsed);
+    if (root["playabilityStatus"]["status"].toQString() !=
+        u"LIVE_STREAM_OFFLINE"_s)
     {
         return false;
     }
 
-    const auto utf8 = playerBlob.toUtf8();
-    boost::system::error_code ec;
-    auto parsed =
-        boost::json::parse(std::string_view(utf8.data(), utf8.size()), ec);
-    if (ec)
-    {
-        return false;
-    }
-
-    const BoostJsonValue root(parsed);
     auto slate =
         root["playabilityStatus"]["liveStreamability"]["liveStreamabilityRenderer"]
             ["offlineSlate"]["liveStreamOfflineSlateRenderer"];
@@ -834,7 +837,8 @@ void YouTubeApi::resolveLiveStream(const QString &channel,
                             allowScheduled](
                                const NetworkResult &popoutRes) mutable {
                     auto popout = QString::fromUtf8(popoutRes.getData());
-                    const bool popoutLive = youtubePageIsActivelyLive(popout);
+                    const auto popoutStatus = scrapePlayabilityStatus(popout);
+                    const bool popoutLive = popoutStatus == u"OK"_s;
                     const bool popoutScheduled =
                         youtubePageIsScheduledWaitingRoom(popout);
 
@@ -1029,23 +1033,21 @@ void YouTubeApi::fetchWatchMetadata(const QString &videoId,
                 meta.viewerCount = viewers;
                 meta.hasViewerCount = true;
             }
-            const auto playerBlob =
-                extractJsonObject(html, u"ytInitialPlayerResponse");
-            if (!playerBlob.isEmpty())
+            const auto parsed = parsePlayerResponse(html);
+            if (parsed)
             {
-                const auto utf8 = playerBlob.toUtf8();
-                boost::system::error_code ec;
-                auto parsed = boost::json::parse(
-                    std::string_view(utf8.data(), utf8.size()), ec);
-                if (!ec)
+                BoostJsonValue root(*parsed);
+                auto title = root["videoDetails"]["title"].toQString();
+                if (!title.isEmpty())
                 {
-                    BoostJsonValue root(parsed);
-                    auto title = root["videoDetails"]["title"].toQString();
-                    if (!title.isEmpty())
-                    {
-                        meta.title = title;
-                        meta.hasTitle = true;
-                    }
+                    meta.title = title;
+                    meta.hasTitle = true;
+                }
+                const auto status =
+                    root["playabilityStatus"]["status"].toQString();
+                if (!status.isEmpty())
+                {
+                    meta.isLive = status == u"OK"_s;
                 }
             }
             cb(std::move(meta));

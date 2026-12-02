@@ -63,6 +63,7 @@ public:
 
     void updateSplitKickChatFocus(Split *previous, Split *current);
     void refreshSplitKickChatFocus(Split *split);
+    void clearChannelKickChatFocus(const ChannelPtr &channel);
 
 private:
     void registerRoomID(uint64_t roomID, uint64_t channelID,
