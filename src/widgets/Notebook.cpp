@@ -1548,6 +1548,10 @@ SplitNotebook::SplitNotebook(Window *parent)
             {
                 case NotebookTabVisibility::LiveOnly:
                     this->setTabVisibilityFilter([](const NotebookTab *tab) {
+                        if (tab->alwaysShow())
+                        {
+                            return true;
+                        }
                         return notebookTabVisibleInLiveOnlyMode(tab);
                     });
                     break;

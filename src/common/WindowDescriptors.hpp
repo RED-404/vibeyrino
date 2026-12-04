@@ -131,6 +131,7 @@ struct TabDescriptor {
     QString customTabColor_;
     bool selected_{false};
     bool highlightsEnabled_{true};
+    bool alwaysShow_{false};
 
     std::optional<NodeDescriptor> rootNode_;
 
