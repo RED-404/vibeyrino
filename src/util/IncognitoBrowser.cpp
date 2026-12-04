@@ -73,7 +73,11 @@ QString getPrivateSwitch(const QString &browserExecutable)
         {"librewolf", "-private-window"},
         {"waterfox", "-private-window"},
         {"icecat", "-private-window"},
+        {"floorp", "-private-window"},
         {"zen", "-private-window"},
+        {"zen-bin", "-private-window"},
+        {"zen-desktop", "-private-window"},
+        {"zen-twilight", "-private-window"},
         {"chrome", "-incognito"},
         {"google chrome", "-incognito"},
         {"google chrome beta", "-incognito"},
@@ -81,11 +85,19 @@ QString getPrivateSwitch(const QString &browserExecutable)
         {"google-chrome-stable", "-incognito"},
         {"chromium", "-incognito"},
         {"vivaldi", "-incognito"},
+        {"vivaldi-snapshot", "-incognito"},
+        {"vivaldi-stable", "-incognito"},
         {"opera", "-incognito"},
         {"brave", "-incognito"},
         {"brave browser", "-incognito"},
         {"msedge", "-inprivate"},
         {"microsoft edge", "-inprivate"},
+        // Omarchy's default desktop entry runs this wrapper. It accepts
+        // --private and turns that into the real browser's private flag.
+        {"omarchy-launch-browser", "--private"},
+        // Ladybird has no private window and exits if given an unknown flag.
+        // A profile removed on shutdown is the nearest equivalent.
+        {"ladybird", "--temporary-profile"},
     };
 
     // the browser executable may be a full path, strip it to its basename and
@@ -101,9 +113,26 @@ QString getPrivateSwitch(const QString &browserExecutable)
         }
     }
 
-    if (lowercasedBrowserExecutable.startsWith("firefox"))
+    if (lowercasedBrowserExecutable.startsWith("firefox") ||
+        lowercasedBrowserExecutable.startsWith("librewolf") ||
+        lowercasedBrowserExecutable.startsWith("waterfox") ||
+        lowercasedBrowserExecutable.startsWith("zen"))
     {
         return "-private-window";
+    }
+
+    if (lowercasedBrowserExecutable.startsWith("vivaldi") ||
+        lowercasedBrowserExecutable.startsWith("chromium") ||
+        lowercasedBrowserExecutable.startsWith("chrome") ||
+        lowercasedBrowserExecutable.startsWith("brave") ||
+        lowercasedBrowserExecutable.startsWith("opera"))
+    {
+        return "-incognito";
+    }
+
+    if (lowercasedBrowserExecutable.startsWith("ladybird"))
+    {
+        return "--temporary-profile";
     }
 
     return {};
