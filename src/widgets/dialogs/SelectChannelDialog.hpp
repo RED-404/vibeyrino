@@ -71,6 +71,8 @@ private:
         bool eventFilter(QObject *watched, QEvent *event) override;
     };
 
+    void syncMultiStreamlinkPriorityView();
+
     struct {
         detail::AutoCheckedRadioButton *channel;
         QLabel *channelLabel;
@@ -115,6 +117,7 @@ private:
 
     ChannelPtr selectedChannel_;
     bool hasSelectedChannel_ = false;
+    bool multiStreamlinkPriorityCustomized_ = false;
 
     size_t mcChannelIndex = 0;
 

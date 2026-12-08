@@ -5,9 +5,11 @@
 
 #include <boost/unordered/unordered_flat_set.hpp>
 #include <pajlada/signals/signal.hpp>
+#include <QElapsedTimer>
 #include <QString>
 #include <QTimer>
 
+#include <chrono>
 #include <deque>
 #include <memory>
 #include <vector>
@@ -37,7 +39,8 @@ public:
     /** URL for the current stream (watch?v=…) or the channel's /live page. */
     QString streamUrl() const;
 
-    void refreshLiveStream();
+    void refreshLiveStream(bool quietWhenOffline = false);
+    void refreshLiveStreamIfStale(std::chrono::milliseconds cooldown);
 
     struct StreamData {
         bool isLive = false;
@@ -88,6 +91,7 @@ private:
     bool scheduled_ = false;
     bool resolving_ = false;
     bool firstBatch_ = true;
+    QElapsedTimer lastRefreshAttempt_;
 
     StreamData streamData_;
     QTimer metadataTimer_;

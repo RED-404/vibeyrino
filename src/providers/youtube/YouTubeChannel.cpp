@@ -254,19 +254,40 @@ QString YouTubeChannel::streamUrl() const
     return u"https://www.youtube.com/@" % name % u"/live";
 }
 
-void YouTubeChannel::refreshLiveStream()
+void YouTubeChannel::refreshLiveStreamIfStale(
+    std::chrono::milliseconds cooldown)
+{
+    if (this->resolving_ || this->live_ || this->scheduled_)
+    {
+        return;
+    }
+    if (this->lastRefreshAttempt_.isValid() &&
+        this->lastRefreshAttempt_.elapsed() < cooldown.count())
+    {
+        return;
+    }
+
+    this->refreshLiveStream(true);
+}
+
+void YouTubeChannel::refreshLiveStream(bool quietWhenOffline)
 {
     if (this->resolving_)
     {
         return;
     }
     this->resolving_ = true;
+    this->lastRefreshAttempt_.restart();
     this->pollTimer_.stop();
-    this->addSystemMessage(u"Refreshing YouTube chat..."_s);
+    if (!quietWhenOffline)
+    {
+        this->addSystemMessage(u"Refreshing YouTube chat..."_s);
+    }
 
     YouTubeApi::resolveLiveStream(
-        this->getName(), [weak = this->weakFromThis()](
-                             const ExpectedStr<YouTubeLiveStream> &res) {
+        this->getName(),
+        [weak = this->weakFromThis(),
+         quietWhenOffline](const ExpectedStr<YouTubeLiveStream> &res) {
             auto self = weak.lock();
             if (!self)
             {
@@ -276,7 +297,11 @@ void YouTubeChannel::refreshLiveStream()
             if (!res)
             {
                 self->setLive(false);
-                self->addSystemMessage(u"Could not refresh YouTube chat."_s);
+                if (!quietWhenOffline)
+                {
+                    self->addSystemMessage(
+                        u"Could not refresh YouTube chat."_s);
+                }
                 return;
             }
             self->applyResolvedName(res->channelName);
@@ -285,7 +310,10 @@ void YouTubeChannel::refreshLiveStream()
                 self->scheduled_ = false;
                 self->streamData_.isScheduled = false;
                 self->setLive(false);
-                self->addSystemMessage(u"Channel offline."_s);
+                if (!quietWhenOffline)
+                {
+                    self->addSystemMessage(u"Channel offline."_s);
+                }
                 return;
             }
             self->startPolling(*res);

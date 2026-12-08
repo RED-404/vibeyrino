@@ -152,6 +152,31 @@ QListWidgetItem *makeMultiChannelItem(const MultiChannel::ChildChannel &chan)
     });
 }
 
+std::vector<MultiChannel::Spec> readMultiChannelSpecs(const QListWidget *list)
+{
+    std::vector<MultiChannel::Spec> specs;
+    if (!list)
+    {
+        return specs;
+    }
+
+    specs.reserve(static_cast<size_t>(list->count()));
+    for (int i = 0; i < list->count(); i++)
+    {
+        auto *item = list->item(i);
+        if (!item)
+        {
+            continue;
+        }
+        QVariant data = item->data(Qt::UserRole);
+        if (auto *spec = get_if<MultiChannel::Spec>(&data))
+        {
+            specs.push_back(*spec);
+        }
+    }
+    return specs;
+}
+
 }  // namespace
 
 namespace chatterino {
@@ -404,8 +429,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                         }
                         this->ui_.multiView->addItem(
                             makeMultiChannelItem(spec));
-                        this->ui_.multiStreamlinkPriorityView->addItem(
-                            makeMultiChannelItem(spec));
+                        this->syncMultiStreamlinkPriorityView();
                     });
                 diag->show();
             });
@@ -415,50 +439,12 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                 {
                     return;
                 }
-                QVariant data = current->data(Qt::UserRole);
-                auto *spec = get_if<MultiChannel::Spec>(&data);
-                if (spec)
-                {
-                    const auto removedSpec = *spec;
-                    delete current;
-
-                    bool channelRemains = false;
-                    for (int i = 0; i < this->ui_.multiView->count(); i++)
-                    {
-                        auto *item = this->ui_.multiView->item(i);
-                        QVariant channelData = item->data(Qt::UserRole);
-                        auto *channelSpec =
-                            get_if<MultiChannel::Spec>(&channelData);
-                        if (channelSpec && channelSpec->matches(removedSpec))
-                        {
-                            channelRemains = true;
-                            break;
-                        }
-                    }
-                    if (channelRemains)
-                    {
-                        return;
-                    }
-
-                    for (int i = 0;
-                         i < this->ui_.multiStreamlinkPriorityView->count();)
-                    {
-                        auto *priorityItem =
-                            this->ui_.multiStreamlinkPriorityView->item(i);
-                        QVariant priorityData =
-                            priorityItem->data(Qt::UserRole);
-                        auto *prioritySpec =
-                            get_if<MultiChannel::Spec>(&priorityData);
-                        if (prioritySpec && prioritySpec->matches(removedSpec))
-                        {
-                            delete priorityItem;
-                            continue;
-                        }
-                        i++;
-                    }
-                    return;
-                }
                 delete current;
+                if (this->ui_.multiView->count() == 0)
+                {
+                    this->multiStreamlinkPriorityCustomized_ = false;
+                }
+                this->syncMultiStreamlinkPriorityView();
             });
         }
 
@@ -503,6 +489,10 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                          [this](bool enabled) {
                              this->ui_.multiStreamlinkPriorityView->setEnabled(
                                  enabled);
+                         });
+        QObject::connect(ui.multiStreamlinkPriorityView->model(),
+                         &QAbstractItemModel::rowsMoved, this, [this] {
+                             this->multiStreamlinkPriorityCustomized_ = true;
                          });
 
         layout->addWidget(new QLabel("Channel indicator:"));
@@ -559,6 +549,24 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
     this->themeChangedEvent();
 }
 
+void SelectChannelDialog::syncMultiStreamlinkPriorityView()
+{
+    const auto specs = readMultiChannelSpecs(this->ui_.multiView);
+    const auto explicitPriority =
+        this->multiStreamlinkPriorityCustomized_
+            ? readMultiChannelSpecs(this->ui_.multiStreamlinkPriorityView)
+            : std::vector<MultiChannel::Spec>{};
+    const auto resolved = MultiChannel::resolveStreamlinkPriority(
+        specs, explicitPriority, getSettings()->sourcePriority.getValue());
+
+    this->ui_.multiStreamlinkPriorityView->clear();
+    for (const auto &spec : resolved)
+    {
+        this->ui_.multiStreamlinkPriorityView->addItem(
+            makeMultiChannelItem(spec));
+    }
+}
+
 void SelectChannelDialog::ok()
 {
     // accept and close
@@ -571,6 +579,7 @@ void SelectChannelDialog::setSelectedChannel(
 {
     if (!channel_.has_value())
     {
+        this->multiStreamlinkPriorityCustomized_ = false;
         this->ui_.channel->setChecked(true);
         this->ui_.channelAnonymous->setChecked(false);
 
@@ -584,6 +593,7 @@ void SelectChannelDialog::setSelectedChannel(
     assert(channel);
 
     this->selectedChannel_ = channel;
+    this->multiStreamlinkPriorityCustomized_ = false;
 
     switch (indirectChannel.getType())
     {
@@ -674,6 +684,8 @@ void SelectChannelDialog::setSelectedChannel(
                 this->ui_.multiStreamlinkFallback->setEnabled(true);
                 this->ui_.multiStreamlinkPriorityView->setEnabled(
                     mc->streamlinkFallback());
+                this->multiStreamlinkPriorityCustomized_ =
+                    !mc->streamlinkPriority().empty();
             }
             this->ui_.notebook->select(this->ui_.multiPage);
         }
@@ -708,37 +720,9 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
 
     if (this->ui_.notebook->isSelected(this->ui_.multiPage))
     {
-        QVarLengthArray<MultiChannel::Spec, 4> specs;
-        QVarLengthArray<MultiChannel::Spec, 4> streamlinkPriority;
-        for (int i = 0; i < this->ui_.multiView->count(); i++)
-        {
-            auto *item = this->ui_.multiView->item(i);
-            if (!item)
-            {
-                continue;
-            }
-            QVariant data = item->data(Qt::UserRole);
-            auto *spec = get_if<MultiChannel::Spec>(&data);
-            if (spec)
-            {
-                specs.emplace_back(std::move(*spec));
-            }
-        }
-        for (int i = 0;
-             i < this->ui_.multiStreamlinkPriorityView->count(); i++)
-        {
-            auto *item = this->ui_.multiStreamlinkPriorityView->item(i);
-            if (!item)
-            {
-                continue;
-            }
-            QVariant data = item->data(Qt::UserRole);
-            auto *spec = get_if<MultiChannel::Spec>(&data);
-            if (spec)
-            {
-                streamlinkPriority.emplace_back(std::move(*spec));
-            }
-        }
+        const auto specs = readMultiChannelSpecs(this->ui_.multiView);
+        const auto streamlinkPriority =
+            readMultiChannelSpecs(this->ui_.multiStreamlinkPriorityView);
         auto ptr = std::make_shared<MultiChannel>(
             specs,
             this->ui_.multiIndicatorMode->currentData()

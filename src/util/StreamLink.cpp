@@ -327,26 +327,67 @@ void openStreamlinkFallback(const QStringList &urls, size_t index,
     proc->start();
 }
 
-}  // namespace
-
-void openStreamlinkForMultiChannelSource(
-    const MultiChannel &channel, MultiChannel::Platform platform)
+void buildQualityOptions(StreamLinkPreferredQuality preferredQuality,
+                         QString &quality, QStringList &args)
 {
-    for (const auto &child : channel.channels())
-    {
-        if (child.platform != platform)
-        {
-            continue;
-        }
+    QString exclude;
 
-        const auto url = streamlinkUrlForChild(child);
-        if (!url.isEmpty())
-        {
-            openStreamlinkForChannelOrUrl(url, u"");
-        }
-        return;
+    if (preferredQuality == StreamLinkPreferredQuality::High)
+    {
+        exclude = ">720p30";
+        quality = "high,best";
+    }
+    else if (preferredQuality == StreamLinkPreferredQuality::Medium)
+    {
+        exclude = ">540p30";
+        quality = "medium,best";
+    }
+    else if (preferredQuality == StreamLinkPreferredQuality::Low)
+    {
+        exclude = ">360p30";
+        quality = "low,best";
+    }
+    else if (preferredQuality == StreamLinkPreferredQuality::AudioOnly)
+    {
+        quality = "audio,audio_only";
+    }
+    else
+    {
+        quality = "best";
+    }
+
+    if (!exclude.isEmpty())
+    {
+        args << "--stream-sorting-excludes" << exclude;
     }
 }
+
+void openStreamlinkUrl(Channel *noticeChannel, const QString &url,
+                       const QString &noticeTarget = {})
+{
+    if (noticeChannel != nullptr)
+    {
+        const auto &target = noticeTarget.isEmpty() ? url : noticeTarget;
+        noticeChannel->addSystemMessage(
+            QString("Opening %1 in Streamlink ...").arg(target));
+    }
+
+    const auto preferredQuality = getSettings()->preferredQuality.getEnum();
+    if (preferredQuality == StreamLinkPreferredQuality::Choose)
+    {
+        getStreamQualities(url, [=](QStringList qualityOptions) {
+            QualityPopup::showDialog(url, qualityOptions);
+        });
+        return;
+    }
+
+    QStringList args;
+    QString quality;
+    buildQualityOptions(preferredQuality, quality, args);
+    openStreamlink(url, quality, args);
+}
+
+}  // namespace
 
 void openStreamlinkForMultiChannel(MultiChannel &channel)
 {
@@ -357,7 +398,7 @@ void openStreamlinkForMultiChannel(MultiChannel &channel)
             const auto url = streamlinkUrlForChild(*active);
             if (!url.isEmpty())
             {
-                openStreamlinkForChannelOrUrl(url, u"");
+                openStreamlinkUrl(&channel, url);
             }
         }
         return;
@@ -402,36 +443,7 @@ void openStreamlinkForMultiChannel(MultiChannel &channel)
 
     QStringList args;
     QString quality;
-    QString exclude;
-
-    if (preferredQuality == StreamLinkPreferredQuality::High)
-    {
-        exclude = ">720p30";
-        quality = "high,best";
-    }
-    else if (preferredQuality == StreamLinkPreferredQuality::Medium)
-    {
-        exclude = ">540p30";
-        quality = "medium,best";
-    }
-    else if (preferredQuality == StreamLinkPreferredQuality::Low)
-    {
-        exclude = ">360p30";
-        quality = "low,best";
-    }
-    else if (preferredQuality == StreamLinkPreferredQuality::AudioOnly)
-    {
-        quality = "audio,audio_only";
-    }
-    else
-    {
-        quality = "best";
-    }
-
-    if (!exclude.isEmpty())
-    {
-        args << "--stream-sorting-excludes" << exclude;
-    }
+    buildQualityOptions(preferredQuality, quality, args);
 
     openStreamlinkFallback(urls, 0, quality, args);
 }
@@ -439,8 +451,7 @@ void openStreamlinkForMultiChannel(MultiChannel &channel)
 void openStreamlinkForChannelOrUrl(const QString &channelOrUrl,
                                    QStringView prefixURL)
 {
-    static const QString INFO_TEMPLATE("Opening %1 in Streamlink ...");
-
+    Channel *noticeChannel = nullptr;
     SplitContainer *currentPage = getApp()
                                       ->getWindows()
                                       ->getLastSelectedWindow()
@@ -451,8 +462,7 @@ void openStreamlinkForChannelOrUrl(const QString &channelOrUrl,
         auto *currentSplit = currentPage->getSelectedSplit();
         if (currentSplit != nullptr)
         {
-            currentSplit->getChannel()->addSystemMessage(
-                INFO_TEMPLATE.arg(channelOrUrl));
+            noticeChannel = currentSplit->getChannel().get();
         }
     }
 
@@ -466,52 +476,7 @@ void openStreamlinkForChannelOrUrl(const QString &channelOrUrl,
         url = prefixURL % channelOrUrl;
     }
 
-    auto preferredQuality = getSettings()->preferredQuality.getEnum();
-
-    if (preferredQuality == StreamLinkPreferredQuality::Choose)
-    {
-        getStreamQualities(url, [=](QStringList qualityOptions) {
-            QualityPopup::showDialog(url, qualityOptions);
-        });
-
-        return;
-    }
-
-    QStringList args;
-
-    QString quality;
-
-    QString exclude;
-
-    if (preferredQuality == StreamLinkPreferredQuality::High)
-    {
-        exclude = ">720p30";
-        quality = "high,best";
-    }
-    else if (preferredQuality == StreamLinkPreferredQuality::Medium)
-    {
-        exclude = ">540p30";
-        quality = "medium,best";
-    }
-    else if (preferredQuality == StreamLinkPreferredQuality::Low)
-    {
-        exclude = ">360p30";
-        quality = "low,best";
-    }
-    else if (preferredQuality == StreamLinkPreferredQuality::AudioOnly)
-    {
-        quality = "audio,audio_only";
-    }
-    else
-    {
-        quality = "best";
-    }
-    if (!exclude.isEmpty())
-    {
-        args << "--stream-sorting-excludes" << exclude;
-    }
-
-    openStreamlink(url, quality, args);
+    openStreamlinkUrl(noticeChannel, url, channelOrUrl);
 }
 
 }  // namespace chatterino

@@ -184,8 +184,8 @@ void KickLiveUpdatesPrivate::ensureManager(const QString &key,
     }
     if (key == KICK_CENTRIFUGO_FALLBACK || connection.empty())
     {
-        this->managersByKey[key] =
-            std::make_unique<KickCentrifugoManager>(key, this->clientID);
+        this->managersByKey[key] = std::make_unique<KickCentrifugoManager>(
+            KICK_CENTRIFUGO_FALLBACK, this->clientID);
         return;
     }
     this->managersByKey[key] =

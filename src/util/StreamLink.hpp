@@ -46,8 +46,4 @@ inline void openStreamlinkForChannel(const QString &channel,
 // configured Streamlink source priority and falling back to the next source.
 void openStreamlinkForMultiChannel(MultiChannel &channel);
 
-// Open one specific platform from a multichannel split.
-void openStreamlinkForMultiChannelSource(
-    const MultiChannel &channel, MultiChannel::Platform platform);
-
 }  // namespace chatterino

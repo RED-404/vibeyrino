@@ -75,9 +75,13 @@ void SettingsDialogTab::paintEvent(QPaintEvent *)
     int pad = (this->height() - iconSize) / 2;
     const QSize pixmapSize(this->height() - pad * 2, this->height() - pad * 2);
     QPixmap pixmap;
-    if (this->id_ == SettingsTabId::Vibeyrino)
+    if (this->id_ == SettingsTabId::Vibeyrino ||
+        this->id_ == SettingsTabId::Leafyrino ||
+        this->id_ == SettingsTabId::Technorino)
     {
-        pixmap = vibeyrinoBrandPixmap();
+        pixmap = this->id_ == SettingsTabId::Vibeyrino
+                     ? vibeyrinoBrandPixmap()
+                     : this->ui_.icon.pixmap(pixmapSize);
         if (pixmap.size() != pixmapSize)
         {
             pixmap = pixmap.scaled(pixmapSize, Qt::KeepAspectRatio,
@@ -90,7 +94,9 @@ void SettingsDialogTab::paintEvent(QPaintEvent *)
         ppcolor.begin(&pixmap);
         ppcolor.setCompositionMode(QPainter::CompositionMode_SourceIn);
         ppcolor.fillRect(pixmap.rect(),
-                         this->palette().color(QPalette::Text));
+                         this->palette().color(this->selected_
+                                                   ? QPalette::HighlightedText
+                                                   : QPalette::Text));
         ppcolor.end();
     }
 

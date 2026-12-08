@@ -6,6 +6,8 @@
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
 
+#include <chrono>
+
 namespace {
 
 using namespace chatterino;
@@ -17,7 +19,7 @@ void refreshOfflineYouTubeInChannel(const ChannelPtr &channel)
         const auto &stream = yt->streamData();
         if (!stream.isLive && !stream.isScheduled)
         {
-            yt->refreshLiveStream();
+            yt->refreshLiveStreamIfStale(std::chrono::seconds(60));
         }
         return;
     }
