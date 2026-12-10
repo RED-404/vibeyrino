@@ -28,6 +28,7 @@
 
 #include <array>
 #include <functional>
+#include <memory>
 #include <optional>
 
 namespace {
@@ -111,15 +112,27 @@ constexpr qint64 STREAMLINK_FALLBACK_WINDOW_MS = 15000;
 
 std::optional<QStringList> parseAvailableStreams(const QString &output)
 {
-    const QString lastLine = output.trimmed().split('\n').last().trimmed();
-    if (!lastLine.startsWith("Available streams: "))
+    // Streamlink prints this on a successful listing and also when a
+    // deliberately invalid quality (used to probe) makes it exit non-zero.
+    // Warnings can follow that line, so search every line.
+    const QString marker = QStringLiteral("Available streams: ");
+    QString streamList;
+    for (const auto &line : output.split(u'\n'))
+    {
+        const auto trimmed = line.trimmed();
+        const auto pos = trimmed.indexOf(marker);
+        if (pos >= 0)
+        {
+            streamList = trimmed.mid(pos + marker.size());
+        }
+    }
+    if (streamList.isEmpty())
     {
         return std::nullopt;
     }
 
     QStringList options;
-    const QStringList split =
-        lastLine.right(lastLine.length() - 19).split(", ");
+    const QStringList split = streamList.split(", ");
 
     for (auto i = split.length() - 1; i >= 0; i--)
     {
@@ -193,19 +206,22 @@ void getStreamQualitiesFallback(const QStringList &urls, size_t index,
     }
 
     auto *p = createStreamlinkProcess();
+    auto output = std::make_shared<QString>();
+    QObject::connect(p, &QProcess::readyReadStandardOutput, p, [p, output] {
+        output->append(QString::fromUtf8(p->readAllStandardOutput()));
+    });
     QObject::connect(
         p,
         static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(
             &QProcess::finished),
-        [=](int exitCode, QProcess::ExitStatus) {
-            if (exitCode == 0)
+        [=](int, QProcess::ExitStatus) {
+            output->append(QString::fromUtf8(p->readAllStandardOutput()));
+            // The probe asks for a fake quality, so a live channel exits
+            // non-zero while still printing its stream list.
+            if (auto options = parseAvailableStreams(*output))
             {
-                const QString output = QString(p->readAllStandardOutput());
-                if (auto options = parseAvailableStreams(output))
-                {
-                    cb(urls.at(static_cast<int>(index)), *options);
-                    return;
-                }
+                cb(urls.at(static_cast<int>(index)), *options);
+                return;
             }
 
             getStreamQualitiesFallback(urls, index + 1, cb);
@@ -225,21 +241,25 @@ void getStreamQualities(const QString &channelURL,
                         std::function<void(QStringList)> cb)
 {
     auto *p = createStreamlinkProcess();
+    auto output = std::make_shared<QString>();
+    QObject::connect(p, &QProcess::readyReadStandardOutput, p, [p, output] {
+        output->append(QString::fromUtf8(p->readAllStandardOutput()));
+    });
 
     QObject::connect(
         p,
         static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(
             &QProcess::finished),
         [=](int exitCode, QProcess::ExitStatus) {
+            output->append(QString::fromUtf8(p->readAllStandardOutput()));
             if (exitCode != 0)
             {
                 qCWarning(chatterinoStreamlink) << "Got error code" << exitCode;
             }
-            QString output = QString(p->readAllStandardOutput());
-            auto options = parseAvailableStreams(output);
+            auto options = parseAvailableStreams(*output);
             if (!options)
             {
-                StreamLinkErrorPopup::showError(channelURL, output);
+                StreamLinkErrorPopup::showError(channelURL, *output);
                 return;
             }
 
